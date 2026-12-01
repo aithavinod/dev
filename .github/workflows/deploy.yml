@@ -1,0 +1,63 @@
+# CI/CD pipeline for the databricks_platform Databricks bundle.
+#
+# Workflow:
+#   1. A pull request into 'main' is opened -> validate the bundle (dev + prod targets).
+#   2. The PR is merged into 'main' -> deploy the prod target.
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   DATABRICKS_HOST   e.g. https://dbc-ba422214-0735.cloud.databricks.com
+#   DATABRICKS_TOKEN  a Databricks access token (personal access token, or better:
+#                     a service principal token with CAN_MANAGE on the bundle resources)
+
+name: databricks_platform CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    name: Validate bundle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Validate dev target
+        run: databricks bundle validate --strict --target dev
+        working-directory: databricks_platform
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+
+      - name: Validate prod target
+        run: databricks bundle validate --strict --target prod
+        working-directory: databricks_platform
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+
+  deploy_prod:
+    name: Deploy to production
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Deploy prod target
+        run: databricks bundle deploy --target prod
+        working-directory: databricks_platform
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
