@@ -81,10 +81,18 @@ def capture(sd, dev):
         blocksize=4800,
         callback=cb,
     ) as stream:
-        end = time.monotonic() + SECONDS
-        print("SPEAK NOW", flush=True)
-        threading.Thread(target=cue, daemon=True).start()
-        while stream.active and time.monotonic() < end:
+        # Wall time bounds stalls only. WASAPI can deliver its first block late.
+        deadline = time.monotonic() + 60
+        prompted = False
+        while count < len(raw) and stream.active:
+            if time.monotonic() >= deadline:
+                break
+            if count and not prompted:
+                prompted = True
+                print("SPEAK NOW", flush=True)
+                threading.Thread(target=cue, daemon=True).start()
             time.sleep(0.02)
     print("Closed, seconds", count / 192000, "warnings", warnings, flush=True)
-    return prep(raw[:count]) if count >= 5760 else []
+    if count != len(raw):
+        raise RuntimeError("Incomplete microphone capture. No command will be applied.")
+    return prep(raw)
