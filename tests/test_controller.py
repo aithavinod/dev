@@ -157,3 +157,27 @@ class BufferTests(unittest.TestCase):
     def test_invalid_stereo_data(self):
         with self.assertRaises(ValueError):
             audio.prep(b"123")
+
+
+class SpeechTests(unittest.TestCase):
+    def test_duplicate(self):
+        for text in [
+            "Scroll to line 15 scroll to line 15",
+            "Scroll to line fifteen. Scroll to line 15 scroll to line fifteen",
+        ]:
+            self.assertEqual(p.repeated_line(text), p.Request("line", "15"))
+        for text in [
+            "scroll to line 15 scroll to line 16",
+            "stop scroll to line 15 scroll to line 15",
+            "scroll to line 15 scroll to line 15 cancel",
+        ]:
+            self.assertIsNone(p.repeated_line(text))
+
+    def test_silence_and_click(self):
+        self.assertIsNone(audio.speech_bounds([-80] * 100 + [-8] + [-80] * 100))
+        self.assertIsNone(audio.speech_bounds([-45] * 600))
+
+    def test_speech_padding_and_pause(self):
+        quiet = [-80] * 100
+        speech = [-20] * 20
+        self.assertEqual(audio.speech_bounds(quiet + speech + quiet + speech + quiet), (89, 251))

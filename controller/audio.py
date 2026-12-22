@@ -8,6 +8,17 @@ from array import array
 SECONDS = 20
 
 
+def speech_bounds(levels):
+    """Find sustained activity in 30 ms blocks, leaving internal pauses intact."""
+    floor = sorted(levels)[len(levels) // 5]
+    threshold = max(-54, min(-30, floor + 10))
+    active = [level >= threshold for level in levels]
+    hits = [i for i in range(len(active) - 4) if sum(active[i : i + 5]) >= 4]
+    if not hits:
+        return None
+    return max(0, hits[0] - 10), min(len(levels), hits[-1] + 15)
+
+
 def prep(raw):
 
     if len(raw) < 5760 or len(raw) % 4:
@@ -19,20 +30,25 @@ def prep(raw):
     for n in (0, 1):
         a = samples[n::2]
         mono = array("h", (sum(a[i : i + 3]) // 3 for i in range(0, len(a) - 2, 3)))
-        levels = sorted(
-            rms_dbfs(mono[j : j + 480].tobytes()) for j in range(0, len(mono) - 479, 480)
-        )
-        lo, hi = levels[len(levels) // 5], levels[len(levels) * 95 // 100]
+        levels = [rms_dbfs(mono[j : j + 480].tobytes()) for j in range(0, len(mono) - 479, 480)]
+        ordered = sorted(levels)
+        lo, hi = ordered[len(levels) // 5], ordered[len(levels) * 95 // 100]
         print(
             "channel",
             n,
             "floor, speech, peak block dBFS",
             round(lo, 1),
             round(hi, 1),
-            round(levels[-1], 1),
+            round(ordered[-1], 1),
         )
-        channels.append((hi - max(lo, -70), mono))
+        bounds = speech_bounds(levels)
+        if bounds:
+            start, end = bounds
+            channels.append((hi - max(lo, -70), mono[start * 480 : end * 480]))
+    if not channels:
+        return []
     mono = max(channels, key=lambda x: x[0])[1]
+    print("Speech window seconds", round(len(mono) / 16000, 2), flush=True)
     gain = max(1, min(10, 27500 / max(1, max(map(abs, mono)))))
     print("gain", round(gain, 2), flush=True)
     raw = array("h", (int(x * gain) for x in mono)).tobytes()

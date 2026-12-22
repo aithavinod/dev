@@ -43,7 +43,7 @@ def parse_scroll(text):
         re.I,
     )
     if m:
-        term = m[2].strip(' "“”')
+        term = m[2].strip(' "??')
         if 0 < len(term) <= 100 and term.isprintable():
             return Request("text", term, (m[1] or "down").lower())
     m = re.fullmatch(
@@ -115,18 +115,14 @@ def precision(app, req, move, observe=read):
 
 
 def repeated_line(text):
-    # Accept a repeated line command after filler, never a conflicting target.
-    parts = [p.strip() for p in re.split(r"[,;.!?]+", text) if p.strip()]
+    """Collapse adjacent line requests only if every target agrees."""
+    parts = re.split(
+        r"(?i)[\s,;.!?]+(?=(?:please\s+)?(?:scroll|move|go|show)\b)",
+        text.strip(" .!?"),
+    )
     if len(parts) < 2:
         return None
-    requests = [parse_scroll(p) for p in parts[-2:]]
-    req = requests[0]
-    if not req or req.kind != "line" or requests[1] != req:
-        return None
-    prefix = " ".join(parts[:-2])
-    if re.search(
-        r"(?i)\b(no|not|never|stop|cancel|avoid|ignore|skip|don|dont|instead|scroll|move|go|press|type|click|line|row)\b|[0-9]",
-        prefix,
-    ):
-        return None
-    return req
+    first = parse_scroll(parts[0])
+    if first and first.kind == "line" and all(parse_scroll(part) == first for part in parts[1:]):
+        return first
+    return None
