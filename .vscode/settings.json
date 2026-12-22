@@ -1,0 +1,14 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "python.testing.unittestEnabled": true,
+  "python.testing.unittestArgs": [
+    "-v",
+    "-s",
+    "tests"
+  ],
+  "python.testing.pytestEnabled": false,
+  "python.analysis.extraPaths": [
+    "C:\\Program Files\\Freefall\\brain\\python\\Lib\\site-packages",
+    "${env:LOCALAPPDATA}\\Freefall\\voice-0.5.6"
+  ]
+}

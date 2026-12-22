@@ -1,0 +1,58 @@
+name: Windows controller
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: 'python -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt'
+      - run: python -m ruff check .
+      - run: python -m ruff format --check .
+      - run: python manage.py build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-candidate-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+  draft:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: windows-2025
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: write
+    concurrency: freefall-production
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-candidate-${{ github.sha }}
+          path: candidate
+      - name: Verify and create draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zips = @(Get-ChildItem candidate -Filter '*.zip')
+          if ($zips.Count -ne 1) { throw 'Expected one build' }
+          $zip = $zips[0]
+          if ($zip.Name -notmatch '^Freefall-Local-(\d+\.\d+\.\d+)-windows-x64\.zip$') { throw 'Invalid version' }
+          $tag = 'v' + $Matches[1]
+          $sum = $zip.FullName + '.sha256'
+          if ((Get-Content $sum -Raw).Trim() -ne ((Get-FileHash $zip.FullName).Hash + '  ' + $zip.Name)) { throw 'Checksum mismatch' }
+          gh release create $tag $zip.FullName $sum --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --title "Freefall Local $tag" --notes "Windows x64 candidate from $env:GITHUB_SHA. Requires Freefall, sounddevice and local Whisper."
