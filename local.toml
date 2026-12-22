@@ -1,0 +1,10 @@
+# Dedicated offline profile for the Windows launcher
+provider = "ollama:local"
+decider = "local"
+stt = "whisper-local:small.en"
+stt_language = "en"
+grounder = ""
+live_provider = "off"
+[base_urls]
+whisper-local = "http://127.0.0.1:8178/v1"
+ollama = "http://127.0.0.1:11434/v1"
