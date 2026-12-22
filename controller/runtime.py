@@ -10,7 +10,6 @@ import time
 import sounddevice as sd
 from freefall import instant
 from freefall.audio.stt import LocalWhisper, make_stt
-from freefall.audio.voice import VoicePipeline
 from freefall.config import load_config
 
 from controller.audio import capture
@@ -217,16 +216,9 @@ async def main():
         stt.timeout_s = 150
         data = capture(sd, microphone())
         if not data:
-            raise RuntimeError("No audio received")
-
-        async def chunks():
-            for x in data:
-                yield x
-
-        finals = []
-        await VoicePipeline(stt, None, on_final=finals.append, partial_every_s=3600).run(chunks())
-        if not finals:
-            finals = [await stt.transcribe(b"".join(x for x, _ in data), 16000)]
+            print("No sustained speech detected. No command applied.")
+            return
+        finals = [await stt.transcribe(b"".join(x for x, _ in data), 16000)]
     print("Transcript:", ascii(finals), flush=True)
     commands = decode_commands(finals)
     if not commands:
@@ -241,6 +233,17 @@ async def main():
 
 def decode_commands(finals):
     commands = []
+    if any(
+        re.search(r"(?i)\b(?:line|row)\b", line)
+        and re.match(r"(?i)^\s*(?:please )?(?:scroll|go|move|show)\b", line)
+        for line in finals
+    ):
+        command = parse(" ".join(finals))
+        return (
+            [command]
+            if command and isinstance(command[1], Request) and command[1].kind == "line"
+            else []
+        )
     for line in finals:
         for phrase in re.split(
             r"(?<=[.!?])\s+(?=(?:type|press|scroll|move|go|show|click)\b)", line, flags=re.I

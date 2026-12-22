@@ -1,6 +1,6 @@
 [project]
 name = "freefall-local-control"
-version = "0.1.1"
+version = "0.1.2"
 description = "Windows voice controls and precision scrolling for Freefall"
 requires-python = ">=3.12"
 dependencies = []
