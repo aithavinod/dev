@@ -81,6 +81,49 @@ class ScrollTests(unittest.TestCase):
 
 
 class BufferTests(unittest.TestCase):
+    def test_delayed_delivery(self):
+        class Stream:
+            active = True
+
+            def __init__(self, **options):
+                self.cb = options["callback"]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def deliver(self, _):
+                try:
+                    self.cb(bytes(next(sizes)), 0, None, False)
+                except StopIteration:
+                    self.active = False
+
+        stream = Stream(callback=None)
+        device = SimpleNamespace(CallbackStop=StopIteration)
+        for complete in (False, True):
+            stream.active = True
+            sizes = iter([19200 * 84] + ([19200 * 116] if complete else []))
+            with (
+                patch.object(audio, "ctypes"),
+                patch.object(audio, "threading"),
+                patch.object(audio, "prep", len),
+                patch.object(audio.time, "monotonic", side_effect=[0, 12, 21]),
+                patch.object(audio.time, "sleep", stream.deliver),
+            ):
+
+                def open_stream(**options):
+                    stream.cb = options["callback"]
+                    return stream
+
+                device.RawInputStream = open_stream
+                if complete:
+                    self.assertEqual(audio.capture(device, 0), 3840000)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "Incomplete microphone"):
+                        audio.capture(device, 0)
+
     def test_twenty_seconds(self):
         class Stop(Exception):
             pass
